@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOrganizer() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'organizer';
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.role == 'attendee';
+      allow update: if signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role;
+    }
+
+    match /events/{id} {
+      allow read: if signedIn();
+      allow write: if isOrganizer();
+    }
+
+    match /pins/{id} {
+      allow read: if signedIn();
+      allow write: if isOrganizer();
+    }
+
+    match /passes/{id} {
+      allow read: if signedIn();
+      allow create, delete: if isOrganizer();
+      allow update: if isOrganizer() || (
+        signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerUid', 'inWallet'])
+        && (
+          (resource.data.get('ownerUid', null) == null
+            && request.resource.data.get('ownerUid', null) == request.auth.uid
+            && (resource.data.get('holderEmail', null) == null
+                || resource.data.holderEmail == request.auth.token.email.lower()))
+          ||
+          (resource.data.get('ownerUid', null) == request.auth.uid
+            && request.resource.data.get('ownerUid', null) == null)
+        )
+      );
+    }
+
+    match /statusReports/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.isGuest == (request.auth.token.firebase.sign_in_provider == 'anonymous')
+        && (request.resource.data.isOrganizer == false || isOrganizer())
+        && (request.resource.data.get('passId', null) == null
+            || get(/databases/$(database)/documents/passes/$(request.resource.data.passId)).data.get('ownerUid', null) == request.auth.uid);
+      allow delete: if isOrganizer();
+    }
+
+    match /blueprints/{eventId} {
+      allow read: if signedIn();
+      allow write: if isOrganizer();
+    }
+
+    match /venuePhotos/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && (request.resource.data.isOrganizer == false || isOrganizer());
+      allow delete: if isOrganizer() || (signedIn() && resource.data.authorUid == request.auth.uid);
+    }
+
+    match /venuePhotoBlobs/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.authorUid == request.auth.uid;
+      allow delete: if isOrganizer() || (signedIn() && resource.data.authorUid == request.auth.uid);
+    }
+
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if isOrganizer();
+    }
+
+    match /reviews/{id} {
+      allow read: if signedIn();
+      allow create: if isOrganizer() || (signedIn() && request.resource.data.authorUid == request.auth.uid);
+      allow delete: if isOrganizer();
+    }
+  }
+}

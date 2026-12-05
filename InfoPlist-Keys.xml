@@ -1,0 +1,4 @@
+<key>NSCameraUsageDescription</key>
+<string>Vantage uses the camera to scan the QR code on your event pass.</string>
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>Vantage uses your location to show the distance to your assigned parking and gate and to start turn-by-turn directions.</string>
